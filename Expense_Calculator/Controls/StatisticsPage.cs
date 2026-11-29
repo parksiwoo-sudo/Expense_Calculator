@@ -55,7 +55,7 @@ namespace Expense_Calculator.Controls
             // 원형 차트 그리기 이벤트 연결
             picChart.Paint += picChart_Paint;
 
-            InitializePeriodComboBoxes();
+            
             RefreshStatistics();
 
         }
@@ -63,6 +63,9 @@ namespace Expense_Calculator.Controls
         // 실제 Expense 데이터를 이용해 카테고리별 금액 계산
         public void RefreshStatistics()
         {
+            // 지출 내역 변경에 맞춰 연도 및 월 목록 갱신
+            InitializePeriodComboBoxes();
+
             decimal totalAmount = expenses.Sum(x => x.Amount);
 
             // 등록된 지출 건수
@@ -72,7 +75,8 @@ namespace Expense_Calculator.Controls
             lblTotalValue.Text = "₩" + totalAmount.ToString("N0");
             lblCountValue.Text = expenseCount.ToString() + "건";
 
-            decimal[] sums = new decimal[6];
+            // 카테고리가 5개이므로 배열도 5개
+            decimal[] sums = new decimal[_categories.Length];
 
             foreach (Expense expense in expenses)
             {
@@ -222,23 +226,38 @@ namespace Expense_Calculator.Controls
         }
         private void btnSearch_Click(object sender, EventArgs e)
         {
-            if (cboYear.SelectedItem == null ||
-                cboMonth.SelectedItem == null)
+            // 연도 선택 여부 확인
+            if (cboYear.SelectedItem == null)
             {
-                MessageBox.Show("연도와 월을 선택해주세요.");
+                MessageBox.Show("연도를 선택해주세요.");
                 return;
             }
 
             int year = int.Parse(cboYear.SelectedItem.ToString());
 
-            int month = int.Parse(
-                cboMonth.SelectedItem.ToString().Replace("월", "")
-            );
+            // 선택한 월 확인
+            string selectedMonth = cboMonth.SelectedItem?.ToString();
 
-            decimal periodTotal = expenses
-                .Where(x => x.Date.Year == year &&
-                            x.Date.Month == month)
-                .Sum(x => x.Amount);
+            decimal periodTotal = 0;
+
+            // 월을 선택하지 않았거나 '전체 월'을 선택한 경우
+            if (string.IsNullOrEmpty(selectedMonth) ||
+                selectedMonth == "전체 월")
+            {
+                periodTotal = expenses
+                    .Where(x => x.Date.Year == year)
+                    .Sum(x => x.Amount);
+            }
+            else
+            {
+                // 특정 월을 선택한 경우
+                int month = int.Parse(selectedMonth.Replace("월", ""));
+
+                periodTotal = expenses
+                    .Where(x => x.Date.Year == year &&
+                                x.Date.Month == month)
+                    .Sum(x => x.Amount);
+            }
 
             lblPeriodValue.Text = "₩" + periodTotal.ToString("N0");
         }
@@ -246,22 +265,51 @@ namespace Expense_Calculator.Controls
         {
             int currentYear = DateTime.Now.Year;
 
+            // 기존 선택값 저장
+            string previousYear = cboYear.SelectedItem?.ToString();
+            string previousMonth = cboMonth.SelectedItem?.ToString();
+
+            // 연도 목록 초기화
             cboYear.Items.Clear();
 
+            // 실제 지출 내역에 존재하는 연도만 추출
             var years = expenses
                 .Select(x => x.Date.Year)
                 .Append(currentYear)
                 .Distinct()
-                .OrderByDescending(x => x);
+                .OrderByDescending(x => x)
+                .ToList();
 
             foreach (int year in years)
             {
                 cboYear.Items.Add(year.ToString());
             }
 
-            cboYear.SelectedItem = currentYear.ToString();
+            // 기존 선택 연도가 있으면 유지
+            if (previousYear != null && years.Contains(int.Parse(previousYear)))
+                cboYear.SelectedItem = previousYear;
+            else
+                cboYear.SelectedItem = currentYear.ToString();
 
-            cboMonth.SelectedIndex = DateTime.Now.Month - 1;
+            // 월 목록 초기화
+            cboMonth.Items.Clear();
+            cboMonth.Items.Add("전체 월");
+
+            for (int month = 1; month <= 12; month++)
+            {
+                cboMonth.Items.Add(month + "월");
+            }
+
+            // 기존 선택 월 유지
+            if (previousMonth != null &&
+                cboMonth.Items.Contains(previousMonth))
+            {
+                cboMonth.SelectedItem = previousMonth;
+            }
+            else
+            {
+                cboMonth.SelectedItem = DateTime.Now.Month + "월";
+            }
         }
     }
 }
